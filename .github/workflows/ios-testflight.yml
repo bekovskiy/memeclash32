@@ -42,6 +42,31 @@ jobs:
           rm -f ios_xcode.zip
           ls -la Build/iOS
 
+      - name: Inject 1024x1024 App Store AppIcon into Asset Catalog
+        run: |
+          ICON_DIR="Build/iOS/Unity-iPhone/Images.xcassets/AppIcon.appiconset"
+          rm -rf "$ICON_DIR"
+          mkdir -p "$ICON_DIR"
+          cp assets/AppIcon-1024.png "$ICON_DIR/AppIcon-1024.png"
+          cat > "$ICON_DIR/Contents.json" << 'EOF'
+          {
+            "images" : [
+              {
+                "filename" : "AppIcon-1024.png",
+                "idiom" : "universal",
+                "platform" : "ios",
+                "size" : "1024x1024"
+              }
+            ],
+            "info" : {
+              "author" : "xcode",
+              "version" : 1
+            }
+          }
+          EOF
+          file "$ICON_DIR/AppIcon-1024.png"
+          cat "$ICON_DIR/Contents.json"
+
       - name: Install CocoaPods (IronSourceSDK 9.7.0.0)
         working-directory: Build/iOS
         run: |
