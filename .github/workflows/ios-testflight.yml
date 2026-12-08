@@ -1,0 +1,92 @@
+name: Build & Upload iOS to TestFlight
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-ios-testflight:
+    name: Meme Clash 32 — iOS IPA & TestFlight (macOS Apple Silicon)
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      BUNDLE_ID: "com.memeclashstudio.memeclash32"
+      APP_STORE_APPLE_ID: "6844541845"
+      RELEASE_BASE_URL: "https://github.com/bekovskiy/memeclash32/releases/download/v1.0.0-xcode"
+      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.APP_STORE_CONNECT_KEY_IDENTIFIER }}
+      APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install codemagic-cli-tools (isolated venv)
+        run: |
+          python3 -m venv /tmp/cmvenv
+          /tmp/cmvenv/bin/pip install --upgrade pip -q
+          /tmp/cmvenv/bin/pip install codemagic-cli-tools -q
+          echo "/tmp/cmvenv/bin" >> "$GITHUB_PATH"
+
+      - name: Download & Extract Unity iOS Xcode Project
+        run: |
+          mkdir -p Build/iOS
+          for part in aa ab ac ad ae af; do
+            echo "Downloading xcode_part_${part}..."
+            curl -L -f --retry 3 -o "xcode_part_${part}" "${RELEASE_BASE_URL}/xcode_part_${part}"
+          done
+          cat xcode_part_aa xcode_part_ab xcode_part_ac xcode_part_ad xcode_part_ae xcode_part_af > ios_xcode.zip
+          rm -f xcode_part_*
+          unzip -q ios_xcode.zip -d Build/iOS
+          rm -f ios_xcode.zip
+          ls -la Build/iOS
+
+      - name: Install CocoaPods (IronSourceSDK 9.7.0.0)
+        working-directory: Build/iOS
+        run: |
+          pod install --repo-update
+
+      - name: Auto-Create & Install iOS App Store Certificate & Provisioning Profile
+        run: |
+          keychain initialize
+          openssl genrsa -out /tmp/ios_dist_key.pem 2048
+          app-store-connect fetch-signing-files "$BUNDLE_ID" \
+            --type IOS_APP_STORE \
+            --certificate-key @file:/tmp/ios_dist_key.pem \
+            --create
+          keychain add-certificates
+          cd Build/iOS
+          xcode-project use-profiles --project Unity-iPhone.xcodeproj
+
+      - name: Increment iOS Build Number
+        working-directory: Build/iOS
+        run: |
+          LATEST_BUILD=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" || echo 0)
+          NEXT_BUILD=$((LATEST_BUILD + 1))
+          echo "Setting CFBundleVersion to $NEXT_BUILD"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $NEXT_BUILD" Info.plist
+
+      - name: Build Signed iOS IPA
+        working-directory: Build/iOS
+        run: |
+          xcode-project build-ipa \
+            --workspace Unity-iPhone.xcworkspace \
+            --scheme Unity-iPhone
+
+      - name: Upload Signed IPA to TestFlight
+        working-directory: Build/iOS
+        run: |
+          IPA_PATH=$(ls build/ios/ipa/*.ipa | head -n 1)
+          echo "Uploading $IPA_PATH to TestFlight..."
+          app-store-connect publish \
+            --path "$IPA_PATH" \
+            --testflight
+
+      - name: Upload Xcode Build Logs on Failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcode-build-logs
+          path: |
+            /tmp/xcodebuild_logs/*.log
+            Build/iOS/build/ios/ipa/*.ipa
+          if-no-files-found: ignore
