@@ -67,6 +67,13 @@ jobs:
           file "$ICON_DIR/AppIcon-1024.png"
           cat "$ICON_DIR/Contents.json"
 
+      - name: Fix ITMS-91064 PrivacyInfo.xcprivacy in App & UnityFramework
+        run: |
+          cp assets/PrivacyInfo.xcprivacy Build/iOS/PrivacyInfo.xcprivacy
+          cp assets/PrivacyInfo.xcprivacy Build/iOS/UnityFramework/PrivacyInfo.xcprivacy
+          plutil -lint Build/iOS/PrivacyInfo.xcprivacy
+          plutil -lint Build/iOS/UnityFramework/PrivacyInfo.xcprivacy
+
       - name: Install CocoaPods (IronSourceSDK 9.7.0.0)
         working-directory: Build/iOS
         run: |
@@ -142,14 +149,13 @@ jobs:
             --workspace Unity-iPhone.xcworkspace \
             --scheme Unity-iPhone
 
-      - name: Upload Signed IPA to TestFlight
+      - name: Upload Signed IPA to App Store Connect & TestFlight
         working-directory: Build/iOS
         run: |
           IPA_PATH=$(ls build/ios/ipa/*.ipa | head -n 1)
-          echo "Uploading $IPA_PATH to TestFlight..."
+          echo "Uploading $IPA_PATH to App Store Connect..."
           app-store-connect publish \
-            --path "$IPA_PATH" \
-            --testflight
+            --path "$IPA_PATH"
 
       - name: Upload Xcode Build Logs on Failure
         if: failure()
