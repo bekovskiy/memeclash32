@@ -1,0 +1,59 @@
+workflows:
+  ios-appstore-release:
+    name: Meme Clash 32 — iOS App Store & TestFlight
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: MemeClashAppStore
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.memeclashstudio.memeclash32
+      vars:
+        XCODE_WORKSPACE: "Unity-iPhone.xcworkspace"
+        XCODE_SCHEME: "Unity-iPhone"
+        APP_STORE_APPLE_ID: 6844541845
+        XCODE_ZIP_URL: "https://github.com/bekovskiy/memeclash32/releases/download/v1.0.0-xcode/MemeClash32_iOS_Xcode.zip"
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Download & Extract Unity iOS Xcode Project
+        script: |
+          mkdir -p Build/iOS
+          curl -L -f --retry 3 -o ios_xcode.zip "$XCODE_ZIP_URL"
+          unzip -q ios_xcode.zip -d Build/iOS
+          ls -la Build/iOS
+      - name: Install CocoaPods (IronSourceSDK / LevelPlay)
+        script: |
+          cd Build/iOS
+          pod repo update || true
+          pod install --repo-update
+      - name: Apply App Store Code Signing Profiles
+        script: |
+          cd Build/iOS
+          xcode-project use-profiles
+      - name: Increment iOS Build Number Automatically
+        script: |
+          cd Build/iOS
+          LATEST_BUILD_NUMBER=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" || echo 0)
+          agvtool new-version -all $((LATEST_BUILD_NUMBER + 1)) || true
+      - name: Build Signed iOS IPA
+        script: |
+          cd Build/iOS
+          xcode-project build-ipa \
+            --workspace "$XCODE_WORKSPACE" \
+            --scheme "$XCODE_SCHEME"
+    artifacts:
+      - Build/iOS/build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      email:
+        recipients:
+          - alibekabbas@icloud.com
+        notify:
+          success: true
+          failure: true
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+        submit_to_app_store: false
