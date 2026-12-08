@@ -13,15 +13,21 @@ workflows:
         XCODE_WORKSPACE: "Unity-iPhone.xcworkspace"
         XCODE_SCHEME: "Unity-iPhone"
         APP_STORE_APPLE_ID: 6844541845
-        XCODE_ZIP_URL: "https://github.com/bekovskiy/memeclash32/releases/download/v1.0.0-xcode/MemeClash32_iOS_Xcode.zip"
+        RELEASE_BASE_URL: "https://github.com/bekovskiy/memeclash32/releases/download/v1.0.0-xcode"
       xcode: latest
       cocoapods: default
     scripts:
       - name: Download & Extract Unity iOS Xcode Project
         script: |
           mkdir -p Build/iOS
-          curl -L -f --retry 3 -o ios_xcode.zip "$XCODE_ZIP_URL"
+          for part in aa ab ac ad ae af; do
+            echo "Downloading xcode_part_${part}..."
+            curl -L -f --retry 3 -o "xcode_part_${part}" "${RELEASE_BASE_URL}/xcode_part_${part}"
+          done
+          cat xcode_part_aa xcode_part_ab xcode_part_ac xcode_part_ad xcode_part_ae xcode_part_af > ios_xcode.zip
+          rm -f xcode_part_*
           unzip -q ios_xcode.zip -d Build/iOS
+          rm -f ios_xcode.zip
           ls -la Build/iOS
       - name: Install CocoaPods (IronSourceSDK / LevelPlay)
         script: |
