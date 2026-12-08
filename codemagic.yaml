@@ -4,12 +4,10 @@ workflows:
     max_build_duration: 60
     instance_type: mac_mini_m2
     integrations:
-      app_store_connect: MemeClashAppStore
+      app_store_connect: GitHub CI
     environment:
-      ios_signing:
-        distribution_type: app_store
-        bundle_identifier: com.memeclashstudio.memeclash32
       vars:
+        BUNDLE_ID: "com.memeclashstudio.memeclash32"
         XCODE_WORKSPACE: "Unity-iPhone.xcworkspace"
         XCODE_SCHEME: "Unity-iPhone"
         APP_STORE_APPLE_ID: 6844541845
@@ -34,8 +32,13 @@ workflows:
           cd Build/iOS
           pod repo update || true
           pod install --repo-update
-      - name: Apply App Store Code Signing Profiles
+      - name: Fetch or Auto-Create iOS Distribution Certificate & Provisioning Profile
         script: |
+          keychain initialize
+          app-store-connect fetch-signing-files "$BUNDLE_ID" \
+            --type IOS_APP_STORE \
+            --create
+          keychain add-certificates
           cd Build/iOS
           xcode-project use-profiles
       - name: Increment iOS Build Number Automatically
