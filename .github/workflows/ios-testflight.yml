@@ -5,8 +5,8 @@ on:
 
 jobs:
   build-ios-testflight:
-    name: Meme Clash 32 — iOS IPA & TestFlight (macOS Apple Silicon)
-    runs-on: macos-15
+    name: Meme Clash 32 — iOS IPA & TestFlight (macOS 26 / Xcode 26)
+    runs-on: macos-26
     timeout-minutes: 45
     env:
       BUNDLE_ID: "com.memeclashstudio.memeclash32"
@@ -22,6 +22,7 @@ jobs:
 
       - name: Install codemagic-cli-tools (isolated venv)
         run: |
+          xcodebuild -version
           python3 -m venv /tmp/cmvenv
           /tmp/cmvenv/bin/pip install --upgrade pip -q
           /tmp/cmvenv/bin/pip install codemagic-cli-tools -q
