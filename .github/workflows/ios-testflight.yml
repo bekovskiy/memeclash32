@@ -74,6 +74,45 @@ jobs:
 
       - name: Auto-Create & Install iOS App Store Certificate & Provisioning Profile
         run: |
+          # Safely revoke ONLY any temporary today-created (2027-12-08/09) IOS_DISTRIBUTION cert via official Apple API
+          /tmp/cmvenv/bin/python - << 'PYEOF'
+          import json, os, time, urllib.request, jwt
+
+          iss = os.environ["APP_STORE_CONNECT_ISSUER_ID"]
+          kid = os.environ["APP_STORE_CONNECT_KEY_IDENTIFIER"]
+          key = os.environ["APP_STORE_CONNECT_PRIVATE_KEY"]
+          now = int(time.time())
+          tok = jwt.encode(
+              {"iss": iss, "iat": now, "exp": now + 600, "aud": "appstoreconnect-v1"},
+              key,
+              algorithm="ES256",
+              headers={"kid": kid, "typ": "JWT"},
+          )
+          if isinstance(tok, bytes):
+              tok = tok.decode()
+          hdrs = {"Authorization": f"Bearer {tok}"}
+
+          req = urllib.request.Request(
+              "https://api.appstoreconnect.apple.com/v1/certificates?filter[certificateType]=IOS_DISTRIBUTION",
+              headers=hdrs,
+          )
+          with urllib.request.urlopen(req) as resp:
+              data = json.loads(resp.read().decode())
+
+          for c in data.get("data", []):
+              exp = c.get("attributes", {}).get("expirationDate", "")
+              cid = c.get("id", "")
+              if exp.startswith("2027-12-08") or exp.startswith("2027-12-09"):
+                  print(f"Revoking temporary today IOS_DISTRIBUTION cert: {cid} (exp={exp})")
+                  dreq = urllib.request.Request(
+                      f"https://api.appstoreconnect.apple.com/v1/certificates/{cid}",
+                      headers=hdrs,
+                      method="DELETE",
+                  )
+                  with urllib.request.urlopen(dreq) as dresp:
+                      print("Revoked HTTP status:", dresp.status)
+          PYEOF
+
           keychain initialize
           openssl genrsa -out /tmp/ios_dist_key.pem 2048
           # Use IOS_DISTRIBUTION slot (Apple Distribution 3/3 limit is full; IOS_DISTRIBUTION has a free slot!)
