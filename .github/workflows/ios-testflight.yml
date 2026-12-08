@@ -49,6 +49,10 @@ jobs:
         run: |
           keychain initialize
           openssl genrsa -out /tmp/ios_dist_key.pem 2048
+          # Use IOS_DISTRIBUTION slot (Apple Distribution 3/3 limit is full; IOS_DISTRIBUTION has a free slot!)
+          app-store-connect certificates create \
+            --type IOS_DISTRIBUTION \
+            --certificate-key @file:/tmp/ios_dist_key.pem
           app-store-connect fetch-signing-files "$BUNDLE_ID" \
             --type IOS_APP_STORE \
             --certificate-key @file:/tmp/ios_dist_key.pem \
